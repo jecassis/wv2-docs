@@ -8,7 +8,7 @@ window.API = {
     meta: {
         name: 'foo_webview2',
         title: 'WebView2 Component API',
-        version: '0.3.25',
+        version: '0.3.26',
         facade: 'fb2k.js',
         repo: 'https://www.foobar2000.org/components/view/foo_webview2',
         description:
@@ -96,7 +96,7 @@ window.API = {
                     returns: { type: 'Fb2kComponentVersion' },
                     desc: 'Returns the component version as a packed integer and a display string.',
                     example:
-                        "const v = await fb2k.invoke('component.getVersion');\nconsole.log(v.text); // e.g. \"0.3.24.0\"",
+                        "const v = await fb2k.invoke('component.getVersion');\nconsole.log(v.text); // e.g. \"0.3.26.0\"",
                 },
                 {
                     name: 'component.getProfilePath',
@@ -742,9 +742,15 @@ window.API = {
                 example: "const volume = fb2k.invokeSync('playback.getVolume');",
             },
             {
+                name: 'fb2k.<namespace>.<method>(…)',
+                returns: { type: 'Promise<Result>' },
+                desc: 'Namespaced helper mirroring every invoke() path (built automatically from the routing table). Each helper returns a Promise and accepts either a params object or positional arguments — both forms are equivalent.',
+                example: "await fb2k.playback.play({ paused: false });\nawait fb2k.playback.seek(42.5);            // positional\nawait fb2k.component.print('Hello');       // === fb2k.invoke('component.print', { text: 'Hello' })\nawait fb2k.playlist.setName(0, 'Favourites');",
+            },
+            {
                 name: 'fb2k.on(event, handler)',
                 returns: { type: '() => void', desc: 'An unsubscribe function.' },
-                desc: 'Subscribes to an event. Returns a function that removes the subscription.',
+                desc: 'Subscribes to an event. Returns a function that removes the subscription. Fires reliably even when a template also declares top-level onPlayback* / on_notify_data functions — those legacy callbacks are chained rather than allowed to replace the dispatcher.',
                 example: "const off = fb2k.on('playback:trackChanged', () => refresh());\noff(); // ...later, stop listening.",
             },
             {

@@ -84,6 +84,18 @@
         return `<span class="sig-fn">fb2k.invoke</span><span class="sig-punct">(</span><span class="sig-kw">'${esc(m.name)}'</span>${paramsObj ? '<span class="sig-punct">, </span>' + paramsObj : ''}<span class="sig-punct">)</span><span class="sig-punct"> → </span><span class="sig-type">Promise&lt;${ret}&gt;</span>`;
     }
 
+    // The same method exposed as a namespaced helper: fb2k.<ns>.<method>(positional args).
+    function namespacedSignature(m) {
+        const dot = m.name.indexOf('.');
+        const ns = m.name.slice(0, dot);
+        const method = m.name.slice(dot + 1);
+        const args = (m.params || [])
+            .map((p) => `<span class="sig-param">${esc(p.name)}${p.optional ? '?' : ''}</span>`)
+            .join('<span class="sig-punct">, </span>');
+        const ret = m.returns ? highlightType(m.returns.type) : 'void';
+        return `<span class="sig-fn">fb2k.${esc(ns)}.${esc(method)}</span><span class="sig-punct">(</span>${args}<span class="sig-punct">)</span><span class="sig-punct"> → </span><span class="sig-type">Promise&lt;${ret}&gt;</span>`;
+    }
+
     function memberCard(m, kindBadge) {
         const anchor = slug(m.name);
         const returns = m.returns
@@ -100,7 +112,8 @@
                     <a class="anchor" href="#${anchor}" title="Permalink">#</a>
                 </div>
                 <p class="desc">${esc(m.desc || '')}</p>
-                <div class="signature-line">${methodSignature(m)}</div>
+                <div class="signature-line"><span class="sig-label">invoke</span>${methodSignature(m)}</div>
+                <div class="signature-line"><span class="sig-label">namespaced</span>${namespacedSignature(m)}</div>
                 ${paramsTable(m.params)}
                 ${returns}
                 ${example}
@@ -152,12 +165,13 @@
                 </div>
             </div>
             <p>There are two ways to talk to the component. The <code>${esc(API.meta.facade)}</code> façade exposes a unified,
-            typed surface — call host methods with <a href="#/facade">fb2k.invoke</a> and subscribe to notifications with
+            typed surface — call host methods with <a href="#/facade">fb2k.invoke</a> (or the equivalent namespaced helper
+            <code>fb2k.&lt;namespace&gt;.&lt;method&gt;(…)</code>) and subscribe to notifications with
             <a href="#/facade">fb2k.on</a>. Alternatively, templates can call the native
             <a href="#/host-component">host object</a> directly through <code>chrome.webview.hostObjects.foo_uie_webview</code>.
             Start with the <a href="#/getting-started">Getting Started</a> guide, or jump into a namespace below.</p>
             <h2 style="margin:28px 0 4px;font-size:19px;"><span class="dot method"></span> Façade namespaces</h2>
-            <p style="margin:0 0 6px;color:var(--text-muted);font-size:13.5px;">Called via <code>fb2k.invoke('&lt;namespace&gt;.&lt;method&gt;', params)</code>.</p>
+            <p style="margin:0 0 6px;color:var(--text-muted);font-size:13.5px;">Call via <code>fb2k.invoke('&lt;namespace&gt;.&lt;method&gt;', params)</code> or the namespaced helper <code>fb2k.&lt;namespace&gt;.&lt;method&gt;(…)</code>.</p>
             <div class="cat-grid">${cards}</div>
             <h2 style="margin:36px 0 4px;font-size:19px;"><span class="dot host"></span> Host object</h2>
             <p style="margin:0 0 6px;color:var(--text-muted);font-size:13.5px;">The native COM object, called via <code>chrome.webview.hostObjects.foo_uie_webview</code>.</p>
@@ -190,6 +204,19 @@ const cover = await fb2k.invoke('playback.getArtwork', { type: 'front' }); // da
 // invokeSync() is the blocking variant for hot paths / synchronous getters.
 const volume = fb2k.invokeSync('playback.getVolume');</code></pre>
 
+            <div class="section-label">Namespaced API</div>
+            <p>Every method is also exposed as a <code>fb2k.&lt;namespace&gt;.&lt;method&gt;()</code> helper, built automatically
+            from the same routing table. Each returns a Promise and accepts either a params object or positional
+            arguments — both forms are equivalent.</p>
+            <pre><code>// Positional or params-object — your choice; both are equivalent.
+await fb2k.playback.play({ paused: false });
+await fb2k.playback.seek(42.5);              // positional
+await fb2k.component.print('Hello');         // === fb2k.invoke('component.print', { text: 'Hello' })
+await fb2k.playlist.setName(0, 'Favourites');// === fb2k.invoke('playlist.setName', { index: 0, name: 'Favourites' })
+
+const state = await fb2k.playback.getState();
+const items = await fb2k.playlist.getItems(active);</code></pre>
+
             <div class="section-label">Subscribing to events</div>
             <pre><code>// on() takes a colon-separated name and returns an unsubscribe function.
 const off = fb2k.on('playback:trackChanged', () => refresh());
@@ -202,6 +229,9 @@ fb2k.once('visualisation:sharedBuffer', (e) => startVisualiser(e));
 // Inter-panel messaging.
 fb2k.on('panel:notify', ({ name, info }) => console.log(name, info));
 await fb2k.invoke('panel.notify', { name: 'theme', info: JSON.stringify({ accent: '#c00' }) });</code></pre>
+            <p><code>fb2k.on()</code> handlers fire reliably even when a template also declares top-level
+            <code>onPlayback*</code> / <code>on_notify_data</code> functions — the façade chains those legacy callbacks
+            instead of letting them replace its dispatcher.</p>
 
             <div class="section-label">Working with metadb handle lists</div>
             <p>Queries such as <a href="#/library">library.search</a> and <a href="#/playlist">playlist.getItemHandles</a>

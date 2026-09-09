@@ -515,6 +515,18 @@ pre code {
     white-space: pre;
 }
 
+.signature-line .sig-label {
+    display: inline-block;
+    min-width: 92px;
+    color: var(--text-muted);
+    font-family: var(--sans);
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    user-select: none;
+}
+
 .sig-kw { color: var(--kind-event); }
 .sig-fn { color: var(--kind-facade); font-weight: 600; }
 .sig-type { color: var(--kind-type); }
