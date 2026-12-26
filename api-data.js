@@ -8,7 +8,7 @@ window.API = {
     meta: {
         name: 'foo_webview2',
         title: 'WebView2 Component API',
-        version: '0.3.26',
+        version: '0.3.32',
         facade: 'fb2k.js',
         repo: 'https://www.foobar2000.org/components/view/foo_webview2',
         description:
@@ -96,7 +96,7 @@ window.API = {
                     returns: { type: 'Fb2kComponentVersion' },
                     desc: 'Returns the component version as a packed integer and a display string.',
                     example:
-                        "const v = await fb2k.invoke('component.getVersion');\nconsole.log(v.text); // e.g. \"0.3.26.0\"",
+                        "const v = await fb2k.invoke('component.getVersion');\nconsole.log(v.text); // e.g. \"0.3.32.0\"",
                 },
                 {
                     name: 'component.getProfilePath',
@@ -205,6 +205,13 @@ window.API = {
                     returns: { type: 'string', desc: 'A data URI, or an empty string when unavailable.' },
                     desc: 'Returns the artwork for the now-playing track as a data URI.',
                     example: "const cover = await fb2k.invoke('playback.getArtwork', { type: 'front' });",
+                },
+                {
+                    name: 'playback.getArtworkUrl',
+                    params: [{ name: 'type', type: 'string', optional: true, desc: "Artwork type, e.g. 'front', 'back', 'disc', 'icon', 'artist'." }],
+                    returns: { type: 'string', desc: 'A URL, or an empty string when nothing is playing.' },
+                    desc: 'Returns a cacheable URL for the artwork of the now-playing track. The key uses the track path, subsong, artist, title, album and file timestamp. Matching responses can be cached for one year; stale-key responses are not cached. Artwork lookup tries external files, embedded art, the stream\'s dynamic front cover, then the stub image. The URL responds with 404 when no supported artwork is available (use the image\'s error event to show a placeholder). The default type is front.',
+                    example: "img.src = await fb2k.invoke('playback.getArtworkUrl', { type: 'front' });",
                 },
                 { name: 'playback.getOrder', params: [], returns: { type: 'number' }, desc: 'Returns the current playback-order index.' },
                 {
@@ -397,10 +404,32 @@ window.API = {
         panel: {
             kind: 'method',
             name: 'panel',
-            summary: 'Control the panel window and message other panels.',
+            summary: 'Control the panel window, and message, navigate or zoom other panels.',
             members: [
                 { name: 'panel.isFullScreen', params: [], returns: { type: 'boolean' }, desc: 'Returns whether the panel is full-screen.' },
                 { name: 'panel.toggleFullScreen', params: [], returns: { type: 'void' }, desc: 'Toggles full-screen mode.' },
+                { name: 'panel.getZoomFactor', params: [], returns: { type: 'number', desc: '1 is 100%.' }, desc: 'Returns the zoom factor of the panel.' },
+                {
+                    name: 'panel.setZoomFactor',
+                    params: [{ name: 'factor', type: 'number', desc: 'A positive number; 1 is 100%. WebView2 limits the value to its supported range (currently 0.25 to 5).' }],
+                    returns: { type: 'void' },
+                    desc: 'Sets the zoom factor of the panel. The factor applies across navigations but is not saved; set it again when the template loads.',
+                    example: 'await fb2k.panel.setZoomFactor(1.25);',
+                },
+                {
+                    name: 'panel.navigateOther',
+                    params: [{ name: 'name', type: 'string', desc: 'The Name of the target panel(s) in Preferences (exact match). The calling panel is never navigated.' }, { name: 'url', type: 'string', optional: true, desc: 'An http or https URL. Omit it, or pass an empty string, to reload the target\'s own template.' }],
+                    returns: { type: 'number', desc: 'The number of panels navigated.' },
+                    desc: 'Navigates other panels, including panels showing an external site that no longer receive panel:notify. Only callable from a local template.',
+                    example: "await fb2k.panel.navigateOther('Receiver', 'https://www.foobar2000.org/');",
+                },
+                {
+                    name: 'panel.setZoomOther',
+                    params: [{ name: 'name', type: 'string', desc: 'The Name of the target panel(s) in Preferences (exact match). The calling panel is never changed.' }, { name: 'factor', type: 'number', desc: 'A positive number; 1 is 100%. WebView2 limits the value to its supported range (currently 0.25 to 5).' }],
+                    returns: { type: 'number', desc: 'The number of panels changed; 0 if no panel matches or the target is still starting up.' },
+                    desc: 'Sets the zoom factor of other panels, including panels showing an external site. Only callable from a local template. The factor applies across navigations but is not saved; set it again when the template loads.',
+                    example: "await fb2k.panel.setZoomOther('Receiver', 0.8);",
+                },
                 {
                     name: 'panel.notify',
                     params: [{ name: 'name', type: 'string' }, { name: 'info', type: 'string', optional: true }],
@@ -409,7 +438,7 @@ window.API = {
                     example:
                         "await fb2k.invoke('panel.notify', { name: 'theme', info: JSON.stringify({ accent: '#c00' }) });",
                 },
-                { name: 'panel.requestSharedBuffer', params: [], returns: { type: 'void' }, desc: 'Requests the visualisation shared buffer; delivered as visualisation:sharedBuffer.' },
+                { name: 'panel.requestSharedBuffer', params: [], returns: { type: 'void' }, desc: 'Enables the visualization timer for this document and requests the shared buffer; delivered as visualisation:sharedBuffer. Register the listener before requesting the buffer.' },
             ],
         },
 
@@ -487,6 +516,7 @@ window.API = {
                     { name: 'getFormattedText', memberKind: 'method', params: [{ name: 'text', type: 'string', desc: 'A title-formatting expression.' }], returns: { type: 'string' }, desc: 'Evaluates a title-formatting script against the now-playing track.', example: "const s = chrome.webview.hostObjects.sync.foo_uie_webview.getFormattedText('%artist% - %title%');" },
                     { name: 'nowPlaying', memberKind: 'method', params: [{ name: 'text', type: 'string' }], returns: { type: 'string' }, desc: 'Evaluates a title-formatting script in the now-playing context.' },
                     { name: 'getArtwork', memberKind: 'method', params: [{ name: 'type', type: 'string', desc: "Artwork type: 'front', 'back', 'disc', 'icon' or 'artist'." }], returns: { type: 'string', desc: 'A data URI, or an empty string when unavailable.' }, desc: 'Returns the artwork for the now-playing track as a data URI.' },
+                    { name: 'getArtworkUrl', memberKind: 'method', params: [{ name: 'type', type: 'string', desc: "Artwork type: 'front', 'back', 'disc', 'icon' or 'artist'." }], returns: { type: 'string', desc: 'A URL, or an empty string when nothing is playing.' }, desc: 'Returns a cacheable now-playing artwork URL keyed by track path, subsong, artist, title, album and file timestamp. Matching responses can be cached for one year; stale-key responses are not cached. Lookup tries external files, embedded art, the dynamic front cover, then the stub image. Requests return HTTP 404 when no supported artwork is available.' },
                     { name: 'isPlaying', memberKind: 'property', access: 'read-only', returns: { type: 'boolean' }, desc: 'Whether playback is active.' },
                     { name: 'isPaused', memberKind: 'property', access: 'read-only', returns: { type: 'boolean' }, desc: 'Whether playback is paused.' },
                     { name: 'stopAfterCurrent', memberKind: 'property', access: 'read/write', returns: { type: 'boolean' }, desc: 'The "stop after current" flag.' },
@@ -626,20 +656,23 @@ window.API = {
                 members: [
                     { name: 'isFullScreen', memberKind: 'property', access: 'read-only', returns: { type: 'boolean' }, desc: 'Whether the panel is full-screen.' },
                     { name: 'toggleFullScreen', memberKind: 'method', params: [], returns: { type: 'void' }, desc: 'Toggles full-screen mode.' },
+                    { name: 'zoomFactor', memberKind: 'property', access: 'read/write', returns: { type: 'number', desc: '1 is 100%.' }, desc: 'The zoom factor of the panel. Zero, negative and non-finite values throw an invalid-argument error. WebView2 limits the value to its supported range (currently 0.25 to 5). The factor applies across navigations but is not saved; set it again when the template loads.' },
                 ],
             },
             messaging: {
                 name: 'messaging',
-                summary: 'Broadcast messages to the on_notify_data() callback of other panels.',
+                summary: 'Broadcast messages to the on_notify_data() callback of other panels, or navigate and zoom other panels.',
                 members: [
                     { name: 'notifyOthers', memberKind: 'method', params: [{ name: 'name', type: 'string' }, { name: 'info', type: 'string', desc: 'A string; serialize structured data with JSON.stringify().' }], returns: { type: 'void' }, desc: 'Broadcasts a notification to all other panels.', example: "chrome.webview.hostObjects.sync.foo_uie_webview.notifyOthers('theme', JSON.stringify({ accent: '#c00' }));" },
+                    { name: 'navigateOther', memberKind: 'method', params: [{ name: 'panelName', type: 'string', desc: 'The Name of the target panel(s) in Preferences (exact match). The calling panel is never navigated.' }, { name: 'url', type: 'string', desc: 'An http or https URL, or an empty string to reload the target\'s own template.' }], returns: { type: 'number', desc: 'The number of panels navigated.' }, desc: 'Navigates other panels regardless of the document they currently show, e.g. a panel that has already navigated to an external site and no longer runs on_notify_data(). Only callable from a local template (http://foo_uie_webview.local/ or file:); throws an access-denied error when called from any other page and an invalid-argument error for other schemes or the local virtual host. Also available as fb2k.panel.navigateOther(name, url).', example: "chrome.webview.hostObjects.sync.foo_uie_webview.navigateOther('Receiver', 'https://en.wikipedia.org/wiki/Special:Search?search=' + encodeURIComponent(artist));" },
+                    { name: 'setZoomOther', memberKind: 'method', params: [{ name: 'panelName', type: 'string', desc: 'The Name of the target panel(s) in Preferences (exact match). The calling panel is never changed.' }, { name: 'factor', type: 'number', desc: 'A positive number; 1 is 100%. WebView2 limits the value to its supported range (currently 0.25 to 5).' }], returns: { type: 'number', desc: 'The number of panels changed; 0 if no panel matches or the target is still starting up.' }, desc: 'Sets the zoom factor of other panels regardless of the document they currently show. Only callable from a local template (http://foo_uie_webview.local/ or file:); throws an access-denied error when called from any other page and an invalid-argument error for zero, negative and non-finite factors. The factor applies across navigations but is not saved; set it again when the template loads. Also available as fb2k.panel.setZoomOther(name, factor).', example: "chrome.webview.hostObjects.sync.foo_uie_webview.setZoomOther('Receiver', 0.8);" },
                 ],
             },
             visualisation: {
                 name: 'visualisation',
                 summary: 'Access the visualisation audio data.',
                 members: [
-                    { name: 'requestSharedBuffer', memberKind: 'method', params: [], returns: { type: 'void' }, desc: 'Requests the shared audio buffer; delivered to the sharedbufferreceived event.' },
+                    { name: 'requestSharedBuffer', memberKind: 'method', params: [], returns: { type: 'void' }, desc: 'Enables the visualization timer for this document and requests the shared audio buffer; delivered to the sharedbufferreceived event. Register the listener before requesting the buffer.' },
                 ],
             },
             permissions: {
@@ -716,9 +749,9 @@ window.API = {
                 {
                     name: 'visualisation:timer',
                     payload: '{ sampleCount: number; sampleRate: number; channelCount: number; channelConfig: number; windowOffset: number }',
-                    desc: 'A visualisation timer tick with audio-frame parameters.',
+                    desc: 'A visualization timer tick with audio-frame parameters, nominally at 50 Hz during playback. Registering a listener enables the timer for this document. Hidden panels, including inactive tabs, skip timer processing; navigation resets consumer registration.',
                 },
-                { name: 'visualisation:sharedBuffer', payload: 'Event', desc: 'The shared buffer is available (see panel.requestSharedBuffer).' },
+                { name: 'visualisation:sharedBuffer', payload: 'Event', desc: 'The shared buffer is available (see panel.requestSharedBuffer). Registering a listener enables the visualization timer for this document; hidden panels skip timer processing.' },
             ],
         },
     ],

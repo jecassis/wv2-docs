@@ -12,6 +12,8 @@
     const searchInput = document.getElementById('search-input');
     const searchResults = document.getElementById('search-results');
 
+    document.getElementById('api-version').textContent = 'v' + API.meta.version;
+
     // --- Helpers
 
     function esc(s) {
@@ -185,9 +187,12 @@
                 <h1>Getting Started</h1>
                 <p>Using the ${esc(API.meta.facade)} façade inside a WebView2 template.</p>
             </div>
-            <p>The façade is available as a global <code>fb2k</code> object in every template — no import or build step is
-            required. Editors pick up autocomplete and inline documentation automatically when <code>fb2k.d.ts</code>
-            sits next to your template; add <code>// @ts-check</code> to a template to enable type checking.</p>
+            <p>The component injects the global <code>fb2k</code> object from the installed
+            <code>webview/fb2k.js</code> helper in the foobar2000 profile directory; no import or build step is
+            required. If the helper cannot be read, injection fails and the component logs a console warning.
+            For autocomplete, include <code>fb2k.d.ts</code> in your editor's JavaScript or TypeScript project.
+            Use <code>// @ts-check</code> at the top of a JavaScript file to enable checking for that file;
+            placing it in HTML alone does not configure checking for the template.</p>
 
             <div class="section-label">Calling host methods</div>
             <pre><code>// invoke() takes a dot-separated path and always returns a Promise.
@@ -200,6 +205,7 @@ console.log(state.position, '/', state.length);
 // Read/format the current track.
 const title = await fb2k.invoke('playback.getFormattedText', { text: '%artist% - %title%' });
 const cover = await fb2k.invoke('playback.getArtwork', { type: 'front' }); // data URI
+const coverUrl = await fb2k.invoke('playback.getArtworkUrl', { type: 'front' }); // cacheable URL
 
 // invokeSync() is the blocking variant for hot paths / synchronous getters.
 const volume = fb2k.invokeSync('playback.getVolume');</code></pre>
@@ -232,6 +238,33 @@ await fb2k.invoke('panel.notify', { name: 'theme', info: JSON.stringify({ accent
             <p><code>fb2k.on()</code> handlers fire reliably even when a template also declares top-level
             <code>onPlayback*</code> / <code>on_notify_data</code> functions — the façade chains those legacy callbacks
             instead of letting them replace its dispatcher.</p>
+
+            <div class="section-label">Controlling other panels</div>
+            <p>A local template can navigate and zoom other panels by the name set in their preferences, even while
+            they show an external site. Pages loaded from the web cannot call these methods.</p>
+            <pre><code>// Each call returns the number of panels affected.
+await fb2k.panel.navigateOther('Receiver', 'https://www.foobar2000.org/');
+await fb2k.panel.navigateOther('Receiver'); // back to its own template
+await fb2k.panel.setZoomOther('Receiver', 0.8); // 1 is 100%
+
+await fb2k.panel.setZoomFactor(1.25); // this panel</code></pre>
+            <p>Zoom factors survive navigation but are not saved, so set them each time the template loads.
+            <a href="#/panel">panel.setZoomOther</a> returns 0 while the target panel is still starting up; try again later.</p>
+
+            <div class="section-label">Artwork URLs</div>
+            <p><a href="#/playback">playback.getArtworkUrl</a> returns a cacheable now-playing artwork URL, or an
+            empty string when nothing is playing. Request a new URL on track and metadata changes. Lookup tries
+            external files, embedded art, the stream's dynamic front cover, then the stub image; if none is
+            available in a supported format, the image request returns HTTP 404. Use an image error handler
+            to display a placeholder. <code>playback.getArtwork</code> remains available for data URIs.</p>
+
+            <div class="section-label">Visualization timer</div>
+            <p>The 50 Hz timer starts only after the document registers a consumer. Subscribe to
+            <code>visualisation:timer</code> or <code>visualisation:sharedBuffer</code>, define a legacy
+            <code>onTimer</code> callback, or call <code>panel.requestSharedBuffer</code> to opt in.
+            Native <code>sharedbufferreceived</code> listeners registered through the injected helper also opt in.
+            Register consumers again after navigation. Unsubscribing does not disable the timer for the current
+            document. Hidden panels, including panels inside inactive tabs, skip timer processing.</p>
 
             <div class="section-label">Working with metadb handle lists</div>
             <p>Queries such as <a href="#/library">library.search</a> and <a href="#/playlist">playlist.getItemHandles</a>
